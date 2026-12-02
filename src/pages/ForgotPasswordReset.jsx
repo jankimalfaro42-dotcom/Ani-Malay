@@ -2,6 +2,10 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../App.css'
 
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  'https://ani-malay-production.up.railway.app/api/users'
+
 const getPasswordStrength = (pwd) => {
   if (!pwd) {
     return {
@@ -97,20 +101,17 @@ function ForgotPasswordReset() {
     try {
       setLoading(true)
 
-      const response = await fetch(
-        'https://ani-malay-production.up.railway.app/api/users/reset-password',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            user_id: verification.user_id,
-            verification_id: verification.verification_id,
-            new_password: newPassword,
-          }),
-        }
-      )
+      const response = await fetch(`${API_BASE}/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          user_id: verification.user_id,
+          verification_id: verification.verification_id,
+          new_password: newPassword,
+        }),
+      })
 
       const data = await response.json()
 

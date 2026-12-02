@@ -3,7 +3,9 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../App.css'
 
-const API_BASE = 'https://ani-malay-production.up.railway.app/api/users'
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  'https://ani-malay-production.up.railway.app/api/users'
 
 const getPasswordStrength = (pwd) => {
   if (!pwd) {

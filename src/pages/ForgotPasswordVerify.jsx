@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../App.css'
 
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  'https://ani-malay-production.up.railway.app/api/users'
+
 function ForgotPasswordVerify() {
   const navigate = useNavigate()
 
@@ -40,18 +44,15 @@ function ForgotPasswordVerify() {
     try {
       setLoading(true)
 
-      const response = await fetch(
-        'https://ani-malay-production.up.railway.app/api/users/forgot-password',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            target: resetUser.target,
-          }),
-        }
-      )
+      const response = await fetch(`${API_BASE}/forgot-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          target: resetUser.target,
+        }),
+      })
 
       const data = await response.json()
 
@@ -103,20 +104,17 @@ function ForgotPasswordVerify() {
     try {
       setLoading(true)
 
-      const response = await fetch(
-        'https://ani-malay-production.up.railway.app/api/users/verify-otp',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            user_id: resetUser.user_id,
-            verification_id: verificationId,
-            otp: code,
-          }),
-        }
-      )
+      const response = await fetch(`${API_BASE}/verify-otp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          user_id: resetUser.user_id,
+          verification_id: verificationId,
+          otp: code,
+        }),
+      })
 
       const data = await response.json()
 
@@ -167,7 +165,7 @@ function ForgotPasswordVerify() {
             : 'Send Verification Code'}
         </button>
 
-        {devOtp && (
+        {import.meta.env.DEV && devOtp && (
           <p
             style={{
               fontSize: '12.5px',
