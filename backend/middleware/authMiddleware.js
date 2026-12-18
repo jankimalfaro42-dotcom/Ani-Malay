@@ -1,6 +1,13 @@
-
 const jwt = require('jsonwebtoken')
 const db = require('../db')
+
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET?.trim()
+  if (!secret) {
+    throw new Error('JWT_SECRET environment variable is required')
+  }
+  return secret
+}
 
 const authMiddleware = (req, res, next) => {
   const authHeader = req.headers.authorization
@@ -14,10 +21,7 @@ const authMiddleware = (req, res, next) => {
   const token = authHeader.split(' ')[1]
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || 'ani-malay-secret-key'
-    )
+    const decoded = jwt.verify(token, getJwtSecret())
 
     if (!decoded.user_id) {
       return res.status(401).json({
@@ -74,4 +78,14 @@ const authMiddleware = (req, res, next) => {
   }
 }
 
+const requireAdmin = (req, res, next) => {
+  if (!req.user || String(req.user.role).toLowerCase() !== 'admin') {
+    return res.status(403).json({
+      message: 'Administrator access required',
+    })
+  }
+  next()
+}
+
 module.exports = authMiddleware
+module.exports.requireAdmin = requireAdmin

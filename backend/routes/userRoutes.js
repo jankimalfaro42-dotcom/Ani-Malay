@@ -10,7 +10,8 @@ const path = require('path')
 const fs = require('fs')
 const authMiddleware = require('../middleware/authMiddleware')
 
-const OTP_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'Ani-Malay <onboarding@resend.dev>'
+const OTP_FROM_EMAIL =
+  process.env.RESEND_FROM_EMAIL || 'Ani-Malay <onboarding@resend.dev>'
 
 const generateSixDigitOtp = () => String(crypto.randomInt(100000, 1000000))
 
@@ -20,6 +21,23 @@ const getResendClient = () => {
     throw new Error('RESEND_API_KEY is missing in environment variables.')
   }
   return new Resend(apiKey)
+}
+
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET?.trim()
+  if (!secret) {
+    throw new Error('JWT_SECRET is missing in environment variables.')
+  }
+  return secret
+}
+
+const requireAdmin = (req, res, next) => {
+  if (!req.user || String(req.user.role).toLowerCase() !== 'admin') {
+    return res.status(403).json({
+      message: 'Administrator access required',
+    })
+  }
+  next()
 }
 
 const sendOtpEmail = async ({ to, fullName, otp, isResend = false }) => {
@@ -224,13 +242,13 @@ const authenticateUser = async (req, res, requiredRole) => {
       })
     }
 
-    if (user.status !== 'active') {
+    if (String(user.status).toLowerCase() !== 'active') {
       return res.status(403).json({
         message: 'Your account is inactive',
       })
     }
 
-    if (user.role !== requiredRole) {
+    if (String(user.role).toLowerCase() !== requiredRole) {
       return res.status(403).json({
         message:
           requiredRole === 'admin'
@@ -239,13 +257,15 @@ const authenticateUser = async (req, res, requiredRole) => {
       })
     }
 
+    const jwtSecret = getJwtSecret()
+
     const token = jwt.sign(
       {
         user_id: user.user_id,
         email: user.email,
         role: user.role,
       },
-      process.env.JWT_SECRET || 'ani-malay-secret-key',
+      jwtSecret,
       {
         expiresIn: '1d',
       }
@@ -335,10 +355,10 @@ router.post('/login', (req, res) => {
 })
 
 // =====================================
-// GET ALL USERS
+// GET ALL USERS (ADMIN ONLY)
 // =====================================
 
-router.get('/', (req, res) => {
+router.get('/', authMiddleware, requireAdmin, (req, res) => {
   const { search, role, status } = req.query
 
   let sql = `
@@ -371,18 +391,18 @@ router.get('/', (req, res) => {
     values.push(
       `%${search}%`,
       `%${search}%`,
-      `%${search}%`
+      `%${search}%` 
     )
   }
 
-  if (role) {
+  if (role && ['consumer', 'admin'].includes(String(role).toLowerCase())) {
     sql += ` AND role = ?`
-    values.push(role)
+    values.push(String(role).toLowerCase())
   }
 
-  if (status) {
+  if (status && ['active', 'inactive'].includes(String(status).toLowerCase())) {
     sql += ` AND status = ?`
-    values.push(status)
+    values.push(String(status).toLowerCase())
   }
 
   sql += ` ORDER BY user_id DESC`
@@ -686,12 +706,15 @@ router.post('/resend-registration-otp', async (req, res) => {
 })
 
 // =====================================
-// UPDATE USER
+// UPDATE USER (ADMIN ONLY)
 // =====================================
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', authMiddleware, requireAdmin, async (req, res) => {
   try {
-    const { id } = req.params
+    const userId = Number(req.params.id)
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ message: 'Invalid user ID' })
+    }
 
     const {
       full_name,
@@ -702,10 +725,20 @@ router.put('/:id', async (req, res) => {
       role,
     } = req.body
 
+    const safeRole = ['consumer', 'admin'].includes(String(role).toLowerCase())
+      ? String(role).toLowerCase()
+      : 'consumer'
+
     let sql
     let values
 
     if (password) {
+      if (String(password).length < 8) {
+        return res.status(400).json({
+          message: 'Password must be at least 8 characters',
+        })
+      }
+
       const hashedPassword = await bcrypt.hash(password, 10)
 
       sql = `
@@ -726,8 +759,8 @@ router.put('/:id', async (req, res) => {
         contact_number,
         address,
         hashedPassword,
-        role,
-        id,
+        safeRole,
+        userId,
       ]
     } else {
       sql = `
@@ -746,8 +779,8 @@ router.put('/:id', async (req, res) => {
         email,
         contact_number,
         address,
-        role,
-        id,
+        safeRole,
+        userId,
       ]
     }
 
@@ -780,11 +813,15 @@ router.put('/:id', async (req, res) => {
 })
 
 // =====================================
-// ACTIVATE / DEACTIVATE USER
+// ACTIVATE / DEACTIVATE USER (ADMIN ONLY)
 // =====================================
 
-router.put('/:id/status', (req, res) => {
-  const { id } = req.params
+router.put('/:id/status', authMiddleware, requireAdmin, (req, res) => {
+  const userId = Number(req.params.id)
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ message: 'Invalid user ID' })
+  }
+
   const { status } = req.body
 
   if (!['active', 'inactive'].includes(status)) {
@@ -799,7 +836,7 @@ router.put('/:id/status', (req, res) => {
     WHERE user_id = ?
   `
 
-  db.query(sql, [status, id], (err, result) => {
+  db.query(sql, [status, userId], (err, result) => {
     if (err) {
       console.error('Error updating user status:', err)
 
@@ -821,12 +858,24 @@ router.put('/:id/status', (req, res) => {
 })
 
 // =====================================
-// EXISTING CHANGE PASSWORD
+// CHANGE PASSWORD (OWNER OR ADMIN)
 // =====================================
 
-router.put('/:id/change-password', async (req, res) => {
+router.put('/:id/change-password', authMiddleware, async (req, res) => {
   try {
-    const userId = req.params.id
+    const userId = Number(req.params.id)
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ message: 'Invalid user ID' })
+    }
+
+    const isOwner = Number(req.user.user_id) === userId
+    const isAdmin = String(req.user.role).toLowerCase() === 'admin'
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        message: 'You are not authorized to change this password',
+      })
+    }
 
     const {
       current_password,
@@ -839,7 +888,7 @@ router.put('/:id/change-password', async (req, res) => {
       })
     }
 
-    if (new_password.length < 8) {
+    if (String(new_password).length < 8) {
       return res.status(400).json({
         message: 'New password must be at least 8 characters',
       })
@@ -934,14 +983,9 @@ router.put('/:id/change-password', async (req, res) => {
 router.post(
   '/admin/change-password',
   authMiddleware,
+  requireAdmin,
   async (req, res) => {
     try {
-      if (req.user.role !== 'admin') {
-        return res.status(403).json({
-          message: 'Only administrators can change the Admin password.',
-        })
-      }
-
       const { current_password, new_password } = req.body
 
       if (!current_password || !new_password) {
@@ -950,7 +994,7 @@ router.post(
         })
       }
 
-      if (new_password.length < 8) {
+      if (String(new_password).length < 8) {
         return res.status(400).json({
           message: 'New password must be at least 8 characters.',
         })
@@ -1054,7 +1098,7 @@ router.post('/forgot-password', async (req, res) => {
 
     const user = results[0]
 
-    if (user.status !== 'active') {
+    if (String(user.status).toLowerCase() !== 'active') {
       return res.status(403).json({
         message: 'Your account is inactive',
       })
@@ -1206,7 +1250,7 @@ router.post('/reset-password', async (req, res) => {
       })
     }
 
-    if (new_password.length < 8) {
+    if (String(new_password).length < 8) {
       return res.status(400).json({
         message: 'New password must be at least 8 characters',
       })
