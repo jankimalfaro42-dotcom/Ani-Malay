@@ -172,10 +172,30 @@ function AdminConsumers() {
     if (!silent && !manual) setLoading(true)
 
     try {
+      const token =
+        localStorage.getItem('token') || sessionStorage.getItem('token')
+
+      if (!token) {
+        navigate('/admin/login', { replace: true })
+        return
+      }
+
       const response = await fetch(
         `${API_URL}/users?role=consumer`,
-        { cache: 'no-store' }
+        {
+          cache: 'no-store',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       )
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        navigate('/admin/login', { replace: true })
+        return
+      }
 
       if (!response.ok) {
         throw new Error('Unable to load consumer accounts.')
@@ -193,7 +213,7 @@ function AdminConsumers() {
       console.error('Consumers loading error:', err)
       if (!silent) {
         setError(
-          `Unable to load consumer accounts. Please check your server connection.`
+          'Unable to load consumer accounts. Please check your server connection.'
         )
       }
     } finally {
