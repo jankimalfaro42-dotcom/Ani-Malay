@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import {
   Package,
@@ -13,7 +12,7 @@ import {
   BarChart3,
   Eye,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import './Admin.css'
 
 const API_URL = 'https://ani-malay-production.up.railway.app/api'
@@ -104,6 +103,8 @@ function getMonthLabel(item) {
 }
 
 function Admin() {
+  const navigate = useNavigate()
+
   const [products, setProducts] = useState([])
   const [orders, setOrders] = useState([])
   const [users, setUsers] = useState([])
@@ -115,15 +116,40 @@ function Admin() {
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
 
-  const fetchEndpoint = async (endpoint) => {
-    const response = await fetch(`${API_URL}${endpoint}`)
+  const fetchEndpoint = useCallback(
+    async (endpoint) => {
+      const token =
+        localStorage.getItem('token') || sessionStorage.getItem('token')
 
-    if (!response.ok) {
-      throw new Error(`Unable to load ${endpoint}`)
-    }
+      if (!token) {
+        navigate('/admin/login', { replace: true })
+        throw new Error('Missing authentication token')
+      }
 
-    return response.json()
-  }
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        sessionStorage.removeItem('token')
+        sessionStorage.removeItem('user')
+        navigate('/admin/login', { replace: true })
+        throw new Error(`Unauthorized access to ${endpoint}`)
+      }
+
+      if (!response.ok) {
+        throw new Error(`Unable to load ${endpoint}`)
+      }
+
+      return response.json()
+    },
+    [navigate]
+  )
 
   const loadDashboard = useCallback(async (manual = false) => {
     if (manual) {
@@ -192,7 +218,7 @@ function Admin() {
       setInitialLoading(false)
       setRefreshing(false)
     }
-  }, [])
+  }, [fetchEndpoint])
 
   useEffect(() => {
     loadDashboard()
