@@ -3,9 +3,14 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../App.css'
 
-const API_BASE =
+const REGISTER_API_BASE = (
   import.meta.env.VITE_API_BASE ||
-  'https://ani-malay-production.up.railway.app/api/users'
+  'https://ani-malay-production.up.railway.app'
+).replace(/\/+$/, '')
+
+const USERS_API_BASE = REGISTER_API_BASE.endsWith('/api/users')
+  ? REGISTER_API_BASE
+  : `${REGISTER_API_BASE}/api/users`
 
 const getPasswordStrength = (pwd) => {
   if (!pwd) {
@@ -138,7 +143,7 @@ function Register() {
 
       const trimmedEmail = email.trim()
 
-      const response = await fetch(API_BASE, {
+      const response = await fetch(USERS_API_BASE, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -191,7 +196,7 @@ function Register() {
     try {
       setLoading(true)
 
-      const response = await fetch(`${API_BASE}/verify-registration-otp`, {
+      const response = await fetch(`${USERS_API_BASE}/verify-registration-otp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -238,7 +243,7 @@ function Register() {
     try {
       setResending(true)
 
-      const response = await fetch(`${API_BASE}/resend-registration-otp`, {
+      const response = await fetch(`${USERS_API_BASE}/resend-registration-otp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
