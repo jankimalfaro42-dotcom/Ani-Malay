@@ -37,6 +37,7 @@ import '../App.css'
 import './MyAccount.css'
 
 const API_URL = 'https://ani-malay-production.up.railway.app'
+const OFFLINE_ROUTE_KEY = 'animalay_offline_route'
 
 const DELIVERY_AREAS = [
   { value: 'malay_mainland', label: 'Malay (Mainland)', fee: 0 },
@@ -273,12 +274,17 @@ function MyAccount() {
         : `${API_URL}${accountProfilePicture}`
       : ''
 
-  // LOGOUT
+  // LOGOUT: CLEAR TOKEN & SESSION + REDIRECT TO HOMEPAGE
   const handleConfirmLogout = () => {
     setShowLogoutModal(false)
     localStorage.removeItem('token')
     localStorage.removeItem('user')
-    window.location.href = '/login'
+    sessionStorage.clear()
+    try {
+      sessionStorage.removeItem(OFFLINE_ROUTE_KEY)
+    } catch {}
+    setCurrentUser(null)
+    navigate('/', { replace: true })
   }
 
   // SECTION NAVIGATION

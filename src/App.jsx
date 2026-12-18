@@ -70,6 +70,7 @@ import './pages/NotificationBell.css'
 import './App.css'
 
 const API_URL = 'https://ani-malay-production.up.railway.app'
+const OFFLINE_ROUTE_KEY = 'animalay_offline_route'
 
 function AppContent() {
   const location = useLocation()
@@ -118,12 +119,27 @@ function AppContent() {
   }
 
   // =====================================
-  // SESSION CLEANUP ON 401
+  // CART & NOTIFICATION STATES
+  // =====================================
+
+  const [cartCount, setCartCount] = useState(0)
+  const [messageUnreadCount, setMessageUnreadCount] = useState(0)
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [showNotifications, setShowNotifications] = useState(false)
+  const notificationRef = useRef(null)
+
+  // =====================================
+  // SESSION CLEANUP ON 401 / LOGOUT
   // =====================================
 
   const clearInvalidSession = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+    sessionStorage.clear()
+    try {
+      sessionStorage.removeItem(OFFLINE_ROUTE_KEY)
+    } catch {}
     setCartCount(0)
     setMessageUnreadCount(0)
     setNotifications([])
@@ -132,7 +148,7 @@ function AppContent() {
   }
 
   // =====================================
-  // CONNECTION STATUS
+  // CONNECTION STATUS + ROUTE RESTORATION
   // =====================================
 
   const [isConnected, setIsConnected] = useState(true)
@@ -140,9 +156,57 @@ function AppContent() {
   const [isInitialLoading, setIsInitialLoading] = useState(true)
 
   const checkingConnection = useRef(false)
+  const currentRoute = `${location.pathname}${location.search}${location.hash}`
+  const currentRouteRef = useRef(currentRoute)
+  const offlineRouteRef = useRef(null)
+  const wasOfflineRef = useRef(false)
+
+  const saveOfflineRoute = (route) => {
+    if (!route || route === '/login' || route === '/admin/login') return
+    offlineRouteRef.current = route
+    try {
+      sessionStorage.setItem(OFFLINE_ROUTE_KEY, route)
+    } catch {}
+  }
+
+  const readSavedOfflineRoute = () => {
+    if (offlineRouteRef.current) return offlineRouteRef.current
+    try {
+      return sessionStorage.getItem(OFFLINE_ROUTE_KEY)
+    } catch {
+      return null
+    }
+  }
+
+  const clearSavedOfflineRoute = () => {
+    offlineRouteRef.current = null
+    try {
+      sessionStorage.removeItem(OFFLINE_ROUTE_KEY)
+    } catch {}
+  }
+
+  useEffect(() => {
+    currentRouteRef.current = currentRoute
+    if (isConnected) {
+      saveOfflineRoute(currentRoute)
+    }
+  }, [currentRoute, isConnected])
+
+  const restoreAfterReconnect = () => {
+    const savedRoute = readSavedOfflineRoute()
+    if (savedRoute && savedRoute !== currentRouteRef.current) {
+      navigate(savedRoute, { replace: true })
+    }
+    clearSavedOfflineRoute()
+    fetchCartCount()
+    fetchMessageUnreadCount()
+    fetchNotifications()
+  }
 
   const checkConnection = async () => {
     if (!navigator.onLine) {
+      wasOfflineRef.current = true
+      saveOfflineRoute(currentRouteRef.current)
       setIsConnected(false)
       setConnectionChecked(true)
       return
@@ -165,8 +229,22 @@ function AppContent() {
         signal: controller.signal,
       })
 
-      setIsConnected(response.ok)
+      const reachable = response.ok
+      if (!reachable) {
+        wasOfflineRef.current = true
+        saveOfflineRoute(currentRouteRef.current)
+        setIsConnected(false)
+      } else {
+        const shouldRestore = wasOfflineRef.current || !isConnected
+        wasOfflineRef.current = false
+        setIsConnected(true)
+        if (connectionChecked && shouldRestore) {
+          restoreAfterReconnect()
+        }
+      }
     } catch (error) {
+      wasOfflineRef.current = true
+      saveOfflineRoute(currentRouteRef.current)
       setIsConnected(false)
     } finally {
       clearTimeout(timeout)
@@ -183,6 +261,8 @@ function AppContent() {
     const handleOnline = () => checkConnection()
 
     const handleOffline = () => {
+      wasOfflineRef.current = true
+      saveOfflineRoute(currentRouteRef.current)
       setIsConnected(false)
       setConnectionChecked(true)
     }
@@ -195,7 +275,7 @@ function AppContent() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [])
+  }, [isConnected, connectionChecked])
 
   // INITIAL LOADING SCREEN TIMER
   useEffect(() => {
@@ -265,21 +345,17 @@ function AppContent() {
       !isAdminLoginPage
     )
 
+  const isOfflineNow = connectionChecked && !isConnected
+
   // LOADING SCREEN CONDITIONS
   const showLoadingScreen =
     isInitialLoading ||
     isLoginLoading ||
-    (
-      isAdminPage &&
-      connectionChecked &&
-      !isConnected
-    )
+    isOfflineNow
 
   // =====================================
   // CART COUNT
   // =====================================
-
-  const [cartCount, setCartCount] = useState(0)
 
   const fetchCartCount = async () => {
     const savedUser = localStorage.getItem('user')
@@ -361,8 +437,6 @@ function AppContent() {
   // =====================================
   // CONSUMER MESSAGES UNREAD COUNT
   // =====================================
-
-  const [messageUnreadCount, setMessageUnreadCount] = useState(0)
 
   const fetchMessageUnreadCount = async () => {
     const savedToken = localStorage.getItem('token')
@@ -453,11 +527,6 @@ function AppContent() {
   // =====================================
   // CONSUMER NOTIFICATIONS
   // =====================================
-
-  const [notifications, setNotifications] = useState([])
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [showNotifications, setShowNotifications] = useState(false)
-  const notificationRef = useRef(null)
 
   const fetchNotifications = async () => {
     const savedToken = localStorage.getItem('token')
@@ -568,7 +637,7 @@ function AppContent() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/notifications/${notificationId}/read`,
+       `${API_URL}/api/notifications/${notificationId}/read`,
         {
           method: 'PUT',
           headers: {
@@ -788,7 +857,7 @@ function AppContent() {
 
   const handleLogout = () => {
     clearInvalidSession()
-    window.location.href = '/login'
+    navigate('/', { replace: true })
   }
 
   // =====================================
@@ -813,15 +882,7 @@ function AppContent() {
   // =====================================
 
   if (showLoadingScreen) {
-    return (
-      <LoadingScreen
-        isOffline={
-          isAdminPage &&
-          connectionChecked &&
-          !isConnected
-        }
-      />
-    )
+    return <LoadingScreen isOffline={isOfflineNow} />
   }
 
   // =====================================
