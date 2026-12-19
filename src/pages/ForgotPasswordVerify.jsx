@@ -2,7 +2,16 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../App.css'
 
-const API_BASE = 'https://ani-malay-production.up.railway.app/api/users'
+const RAW_BASE = (
+  import.meta.env.VITE_API_BASE ||
+  'https://api.animalayph.com'
+).replace(/\/+$/, '')
+
+const API_BASE = RAW_BASE.endsWith('/api/users')
+  ? RAW_BASE
+  : RAW_BASE.endsWith('/api')
+  ? `${RAW_BASE}/users`
+  : `${RAW_BASE}/api/users`
 
 async function parseJsonSafe(response) {
   const text = await response.text()

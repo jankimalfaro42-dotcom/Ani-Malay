@@ -35,12 +35,12 @@ app.use('/api/notifications', notificationRoutes)
 app.use('/api/products', productRoutes)
 app.use('/api/categories', categoryRoutes)
 app.use('/api/orders', orderRoutes)
-app.use('/api/users', userRoutes)
 app.use('/api/users', verificationRoutes)
+app.use('/api/users', userRoutes)
 app.use('/api/payments', paymentRoutes)
 
 app.use('/api/deliveries', deliveryRoutes)
-console.log(`Delivery routes registered on port ${PORT}`)
+console.log('Delivery routes registered on port ${PORT}')
 
 // Temporary delivery test route
 app.get('/api/deliveries-test', (req, res) => {
@@ -73,5 +73,5 @@ app.use((req, res) => {
 })
 
 app.listen(PORT, () => {
-  console.log(`🚀 Ani-Malay Backend running on port ${PORT}`)
+  console.log('🚀 Ani-Malay Backend running on port ${PORT}')
 })
