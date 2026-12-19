@@ -148,8 +148,12 @@ router.post('/forgot-password', async (req, res) => {
                 const verificationId = insertResult.insertId
 
                 try {
+                  const formattedFrom = fromEmail.includes('<')
+                    ? fromEmail.trim()
+                    : `Ani-Malay <${fromEmail.trim()}>`
+
                   const { error: resendErr } = await resend.emails.send({
-                    from: `Ani-Malay <${fromEmail}>`,
+                    from: formattedFrom,
                     to: [email],
                     subject: 'Ani-Malay Password Reset Code',
                     text: `Hello ${user.full_name || 'User'},
@@ -182,7 +186,9 @@ Do not share this code with anyone.`,
                       () => {}
                     )
                     return res.status(500).json({
-                      message: 'Unable to send verification email via Resend.',
+                      message:
+                        resendErr.message ||
+                        'Unable to send verification email via Resend.',
                     })
                   }
 
