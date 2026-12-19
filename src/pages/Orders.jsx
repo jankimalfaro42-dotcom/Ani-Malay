@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { notify } from "../utils/notify";
 import "../App.css";
 
-const API_BASE_URL = "https://ani-malay-production.up.railway.app";
+const API_BASE_URL = "https://api.animalayph.com";
 
 const trackingSteps = [
   {

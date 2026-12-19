@@ -453,7 +453,7 @@ router.post('/', authMiddleware, (req, res) => {
               if (Number(option.is_available) !== 1) {
                 return rollback(
                   400,
-                  ` ${option.option_label} of ${product.product_name} is currently unavailable.`
+                  `${option.option_label} of ${product.product_name} is currently unavailable.`
                 )
               }
 
@@ -1075,5 +1075,190 @@ router.put('/:id/status', (req, res) => {
     })
   })
 })
+
+// ========================================
+// CANCEL ORDER (CONSUMER)
+// ========================================
+
+const handleCancelOrder = (req, res) => {
+  const orderId = Number(req.params.id)
+  const requesterId = req.user?.user_id
+  const requesterRole = String(req.user?.role || '').toLowerCase()
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return res.status(400).json({ message: 'Invalid order ID.' })
+  }
+
+  if (req.body?.status && String(req.body.status).toLowerCase() !== 'cancelled') {
+    return res.status(400).json({
+      message: 'Only cancellation is supported on this endpoint.',
+    })
+  }
+
+  db.getConnection((connError, connection) => {
+    if (connError || !connection) {
+      console.error('Cancel getConnection error:', connError)
+      return res.status(500).json({ message: 'Failed to connect to database.' })
+    }
+
+    let released = false
+    const releaseConn = () => {
+      if (!released) {
+        released = true
+        connection.release()
+      }
+    }
+
+    connection.beginTransaction(txError => {
+      if (txError) {
+        console.error('Cancel transaction error:', txError)
+        releaseConn()
+        return res.status(500).json({ message: 'Failed to start cancellation.' })
+      }
+
+      const rollback = (statusCode, message, err = null) => {
+        if (err) console.error('Cancel order error:', err)
+        connection.rollback(() => {
+          releaseConn()
+          if (!res.headersSent) {
+            res.status(statusCode).json({ message })
+          }
+        })
+      }
+
+      connection.query(
+        'SELECT order_id, user_id, status FROM orders WHERE order_id = ? FOR UPDATE',
+        [orderId],
+        (orderErr, orders) => {
+          if (orderErr) {
+            return rollback(500, 'Failed to load order.', orderErr)
+          }
+          if (!orders || orders.length === 0) {
+            return rollback(404, 'Order not found.')
+          }
+
+          const order = orders[0]
+          if (
+            requesterId &&
+            Number(order.user_id) !== Number(requesterId) &&
+            requesterRole !== 'admin'
+          ) {
+            return rollback(403, 'You are not allowed to cancel this order.')
+          }
+
+          if (String(order.status).toLowerCase() !== 'pending') {
+            return rollback(
+              400,
+              `Cannot cancel an order that is already ${order.status}.`
+            )
+          }
+
+          connection.query(
+            `SELECT product_id, quantity, quantity_value
+             FROM order_items
+             WHERE order_id = ?`,
+            [orderId],
+            (itemsErr, items) => {
+              if (itemsErr) {
+                return rollback(500, 'Failed to load order items.', itemsErr)
+              }
+
+              const restoreStock = idx => {
+                if (idx >= items.length) {
+                  return updateOrderAndDelivery()
+                }
+
+                const item = items[idx]
+                const qty = Number(item.quantity) || 0
+                const mult = Number(item.quantity_value) || 1
+                const restoreQty = qty * mult
+
+                connection.query(
+                  `UPDATE products
+                   SET stock_quantity = stock_quantity + ?
+                   WHERE product_id = ?`,
+                  [restoreQty, item.product_id],
+                  stockErr => {
+                    if (stockErr) {
+                      return rollback(500, 'Failed to restore stock.', stockErr)
+                    }
+                    restoreStock(idx + 1)
+                  }
+                )
+              }
+
+              const updateOrderAndDelivery = () => {
+                connection.query(
+                  "UPDATE orders SET status = 'cancelled' WHERE order_id = ?",
+                  [orderId],
+                  updOrderErr => {
+                    if (updOrderErr) {
+                      return rollback(500, 'Failed to cancel order.', updOrderErr)
+                    }
+
+                    connection.query(
+                      "UPDATE deliveries SET delivery_status = 'cancelled' WHERE order_id = ?",
+                      [orderId],
+                      updDelErr => {
+                        if (updDelErr) {
+                          return rollback(
+                            500,
+                            'Failed to update delivery status.',
+                            updDelErr
+                          )
+                        }
+
+                        connection.query(
+                          `INSERT INTO notifications
+                           (user_id, order_id, notification_type, title, message)
+                           VALUES (?, ?, 'order_cancelled', 'Order Cancelled', ?)`,
+                          [
+                            order.user_id,
+                            orderId,
+                            `Your order #${orderId} has been cancelled.`,
+                          ],
+                          notifErr => {
+                            if (notifErr) {
+                              return rollback(
+                                500,
+                                'Failed to save cancellation notification.',
+                                notifErr
+                              )
+                            }
+
+                            connection.commit(commitErr => {
+                              if (commitErr) {
+                                return rollback(
+                                  500,
+                                  'Failed to finalize cancellation.',
+                                  commitErr
+                                )
+                              }
+                              releaseConn()
+                              return res.json({
+                                message: 'Order cancelled successfully.',
+                                order_id: orderId,
+                                status: 'cancelled',
+                              })
+                            })
+                          }
+                        )
+                      }
+                    )
+                  }
+                )
+              }
+
+              restoreStock(0)
+            }
+          )
+        }
+      )
+    })
+  })
+}
+
+router.patch('/:id/cancel', authMiddleware, handleCancelOrder)
+router.patch('/:id', authMiddleware, handleCancelOrder)
 
 module.exports = router
