@@ -2,9 +2,16 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../App.css'
 
-const API_BASE =
-  import.meta.env.VITE_API_BASE ||
-  'https://ani-malay-production.up.railway.app/api/users'
+const API_BASE = 'https://ani-malay-production.up.railway.app/api/users'
+
+async function parseJsonSafe(response) {
+  const text = await response.text()
+  try {
+    return text ? JSON.parse(text) : {}
+  } catch {
+    return { message: text || 'Unexpected server response.' }
+  }
+}
 
 const getPasswordStrength = (pwd) => {
   if (!pwd) {
@@ -84,7 +91,6 @@ function ForgotPasswordReset() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-
     setError('')
     setMessage('')
 
@@ -113,7 +119,7 @@ function ForgotPasswordReset() {
         }),
       })
 
-      const data = await response.json()
+      const data = await parseJsonSafe(response)
 
       if (!response.ok) {
         setError(data.message || 'Failed to reset password.')
@@ -141,14 +147,12 @@ function ForgotPasswordReset() {
       <div className="account-content-card edit-profile-card">
         <div className="content-heading">
           <h2>Reset Password</h2>
-
           <p>Create a new password for your Ani-Malay account.</p>
         </div>
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label>New Password</label>
-
             <input
               type="password"
               placeholder="Enter new password"
@@ -162,7 +166,13 @@ function ForgotPasswordReset() {
             />
 
             {capsLockNew && (
-              <small style={{ color: '#d97706', display: 'block', marginTop: '0.3rem' }}>
+              <small
+                style={{
+                  color: '#d97706',
+                  display: 'block',
+                  marginTop: '0.3rem',
+                }}
+              >
                 Warning: Caps Lock is ON.
               </small>
             )}
@@ -178,7 +188,9 @@ function ForgotPasswordReset() {
                   }}
                 >
                   <span>Password strength:</span>
-                  <strong style={{ color: strength.color }}>{strength.label}</strong>
+                  <strong style={{ color: strength.color }}>
+                    {strength.label}
+                  </strong>
                 </div>
 
                 <div
@@ -202,11 +214,27 @@ function ForgotPasswordReset() {
                   ))}
                 </div>
 
-                <div style={{ fontSize: '11.5px', color: '#4b5563', lineHeight: 1.45 }}>
-                  <div>{strength.checks.length ? '✓' : '•'} At least 8 characters</div>
-                  <div>{strength.checks.upper ? '✓' : '•'} At least 1 uppercase letter (A-Z)</div>
-                  <div>{strength.checks.number ? '✓' : '•'} At least 1 number (0-9)</div>
-                  <div>{strength.checks.special ? '✓' : '•'} At least 1 special symbol (!@#$)</div>
+                <div
+                  style={{
+                    fontSize: '11.5px',
+                    color: '#4b5563',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  <div>
+                    {strength.checks.length ? '✓' : '•'} At least 8 characters
+                  </div>
+                  <div>
+                    {strength.checks.upper ? '✓' : '•'} At least 1 uppercase
+                    letter (A-Z)
+                  </div>
+                  <div>
+                    {strength.checks.number ? '✓' : '•'} At least 1 number (0-9)
+                  </div>
+                  <div>
+                    {strength.checks.special ? '✓' : '•'} At least 1 special
+                    symbol (!@#$)
+                  </div>
                 </div>
               </div>
             )}
@@ -214,7 +242,6 @@ function ForgotPasswordReset() {
 
           <div className="form-group">
             <label>Confirm New Password</label>
-
             <input
               type="password"
               placeholder="Confirm new password"
@@ -228,7 +255,13 @@ function ForgotPasswordReset() {
             />
 
             {capsLockConfirm && (
-              <small style={{ color: '#d97706', display: 'block', marginTop: '0.3rem' }}>
+              <small
+                style={{
+                  color: '#d97706',
+                  display: 'block',
+                  marginTop: '0.3rem',
+                }}
+              >
                 Warning: Caps Lock is ON.
               </small>
             )}
@@ -236,7 +269,8 @@ function ForgotPasswordReset() {
             {confirmPassword && (
               <small
                 style={{
-                  color: newPassword === confirmPassword ? '#16a34a' : '#dc2626',
+                  color:
+                    newPassword === confirmPassword ? '#16a34a' : '#dc2626',
                   display: 'block',
                   marginTop: '0.3rem',
                 }}
@@ -249,7 +283,6 @@ function ForgotPasswordReset() {
           </div>
 
           {message && <p className="success-message">{message}</p>}
-
           {error && <p className="error-message">{error}</p>}
 
           <div className="edit-profile-actions">

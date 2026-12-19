@@ -2,9 +2,16 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../App.css'
 
-const API_BASE =
-  import.meta.env.VITE_API_BASE ||
-  'https://ani-malay-production.up.railway.app/api/users'
+const API_BASE = 'https://ani-malay-production.up.railway.app/api/users'
+
+async function parseJsonSafe(response) {
+  const text = await response.text()
+  try {
+    return text ? JSON.parse(text) : {}
+  } catch {
+    return { message: text || 'Unexpected server response.' }
+  }
+}
 
 function ForgotPasswordVerify() {
   const navigate = useNavigate()
@@ -54,7 +61,7 @@ function ForgotPasswordVerify() {
         }),
       })
 
-      const data = await response.json()
+      const data = await parseJsonSafe(response)
 
       if (!response.ok) {
         setError(data.message || 'Failed to send verification code.')
@@ -87,7 +94,6 @@ function ForgotPasswordVerify() {
 
   const verifyCode = async (e) => {
     e.preventDefault()
-
     setError('')
     setMessage('')
 
@@ -116,7 +122,7 @@ function ForgotPasswordVerify() {
         }),
       })
 
-      const data = await response.json()
+      const data = await parseJsonSafe(response)
 
       if (!response.ok) {
         setError(data.message || 'Invalid verification code.')
@@ -146,9 +152,7 @@ function ForgotPasswordVerify() {
       <div className="account-content-card edit-profile-card">
         <div className="content-heading">
           <h2>Verify Your Account</h2>
-
           <p>Enter the 6-digit verification code for:</p>
-
           <strong>{resetUser.target}</strong>
         </div>
 
@@ -183,7 +187,6 @@ function ForgotPasswordVerify() {
         <form onSubmit={verifyCode} style={{ marginTop: '20px' }}>
           <div className="form-group">
             <label>6-Digit Verification Code</label>
-
             <input
               type="text"
               inputMode="numeric"
@@ -196,7 +199,6 @@ function ForgotPasswordVerify() {
           </div>
 
           {message && <p className="success-message">{message}</p>}
-
           {error && <p className="error-message">{error}</p>}
 
           <div className="edit-profile-actions">
