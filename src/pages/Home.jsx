@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-
   Search,
   Wheat,
   Beef,
@@ -15,9 +14,11 @@ import {
   Truck,
   Sprout,
 } from 'lucide-react'
-import {notify} from '../utils/notify'
+import { notify } from '../utils/notify'
 import '../App.css'
 import './HomeRedesign.css'
+
+const API_BASE_URL = 'https://api.animalayph.com'
 
 function Home() {
   const navigate = useNavigate()
@@ -31,9 +32,7 @@ function Home() {
   useEffect(() => {
     const fetchFeaturedProducts = async () => {
       try {
-        const response = await fetch(
-          'https://ani-malay-production.up.railway.app/api/products'
-        )
+        const response = await fetch(`${API_BASE_URL}/api/products`)
 
         const data = await response.json()
 
@@ -92,8 +91,9 @@ function Home() {
   // ADD FEATURED PRODUCT TO CART
   const handleAddToCart = async (product) => {
     const savedUser = localStorage.getItem('user')
+    const token = localStorage.getItem('token')
 
-    if (!savedUser) {
+    if (!savedUser || !token) {
       notify('warning', 'Login Required', 'Please log in first.')
       navigate('/login')
       return
@@ -120,25 +120,22 @@ function Home() {
 
     if (stock <= 0) {
       notify('warning', 'Out of Stock', 'This product is currently out of stock.')
-
       return
     }
 
     try {
-      const response = await fetch(
-        'https://ani-malay-production.up.railway.app/api/cart',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            user_id: user.user_id,
-            product_id: product.product_id,
-            quantity: 1,
-          }),
-        }
-      )
+      const response = await fetch(`${API_BASE_URL}/api/cart`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          user_id: user.user_id,
+          product_id: product.product_id,
+          quantity: 1,
+        }),
+      })
 
       const data = await response.json()
 
@@ -150,11 +147,19 @@ function Home() {
 
       window.dispatchEvent(new Event('cartUpdated'))
 
-      notify('success', 'Product Added', `${product.product_name} successfully added to cart!`)
+      notify(
+        'success',
+        'Product Added',
+        `${product.product_name} successfully added to cart!`
+      )
     } catch (error) {
       console.error('Add to cart error:', error)
 
-      notify('error', 'Failed to Add Product', error.message || 'Failed to add product to cart.')
+      notify(
+        'error',
+        'Failed to Add Product',
+        error.message || 'Failed to add product to cart.'
+      )
     }
   }
 
@@ -163,7 +168,7 @@ function Home() {
     if (!image) return null
 
     if (image.startsWith('/uploads/')) {
-      return `https://ani-malay-production.up.railway.app${image}`
+      return `${API_BASE_URL}${image}`
     }
 
     return image
